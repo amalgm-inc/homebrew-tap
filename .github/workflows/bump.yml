@@ -1,0 +1,85 @@
+# Follows npm's `latest` tag for amalgm: pins the new build, installs and tests it on
+# macOS and Linux, and only then commits it, so users never get an untested formula.
+# The release workflow that promotes `latest` can trigger this at once with a
+# repository_dispatch of type amalgm-latest; otherwise the hourly check finds it.
+name: Bump amalgm
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "amalgm version to pin (empty: npm latest)"
+        required: false
+  repository_dispatch:
+    types: [amalgm-latest]
+
+concurrency:
+  group: bump
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+      changed: ${{ steps.bump.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: bump
+        env:
+          WANTED: ${{ inputs.version || github.event.client_payload.version || '' }}
+        run: |
+          version=$(scripts/bump.sh $WANTED)
+          echo "version=${version%% *}" >> "$GITHUB_OUTPUT"
+          if git diff --quiet; then echo changed=false; else echo changed=true; fi >> "$GITHUB_OUTPUT"
+      - if: steps.bump.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: formula
+          path: Formula/amalgm.rb
+
+  test:
+    needs: bump
+    if: needs.bump.outputs.changed == 'true'
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: formula
+          path: Formula
+      - name: Install and test from this checkout
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          git -c user.name=ci -c user.email=ci@amalgm.ai commit -qam "test ${{ needs.bump.outputs.version }}"
+          brew tap amalgm-inc/tap "$GITHUB_WORKSPACE"
+          brew install --build-from-source amalgm-inc/tap/amalgm
+          brew test amalgm-inc/tap/amalgm
+
+  commit:
+    needs: [bump, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: formula
+          path: Formula
+      - run: |
+          git config user.name "amalgm-bot"
+          git config user.email "bot@amalgm.ai"
+          git commit -qam "amalgm ${{ needs.bump.outputs.version }}"
+          git push
