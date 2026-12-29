@@ -3,9 +3,9 @@ class Amalgm < Formula
 
   desc "Runtime that connects this computer to an Amalgm workspace"
   homepage "https://amalgm.ai"
-  url "https://registry.npmjs.org/amalgm/-/amalgm-0.1.267-main.52517192978.tgz"
-  version "0.1.267-main.52517192978"
-  sha256 "718179c5e713a484ce4d9798ab3c622ee8bbc8fadd47fda36c60c4b174153355"
+  url "https://registry.npmjs.org/amalgm/-/amalgm-0.1.267-main.52544589450.tgz"
+  version "0.1.267-main.52544589450"
+  sha256 "fe43fb33738b17943746f808a0927f8d24827c1ad50525784a2862acd7ab413e"
   license :cannot_represent
 
   livecheck do
